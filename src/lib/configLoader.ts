@@ -6,12 +6,14 @@ import { isMasterEncryptedData, type MasterEncryptedData } from './crypto'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
 
+export type ConfigCredential = MasterEncryptedData | string
+
 export interface PreconfiguredAccount {
   name: string
-  url: MasterEncryptedData
-  username: MasterEncryptedData
-  password: MasterEncryptedData
-  headers?: Record<string, MasterEncryptedData>
+  url: ConfigCredential
+  username: ConfigCredential
+  password: ConfigCredential
+  headers?: Record<string, ConfigCredential>
   /**
    * Plain (non-secret) CORS proxy base used by browsers. Native builds ignore
    * it. The web app must have it before provisioning, because a preconfigured
@@ -23,7 +25,7 @@ export interface PreconfiguredAccount {
 export interface PreconfiguredWebcal {
   name: string
   // May embed a secret token in the query string, so encrypted like CalDAV url.
-  url: MasterEncryptedData
+  url: ConfigCredential
   refreshIntervalMinutes?: number
   proxyUrl?: string
 }
@@ -32,6 +34,7 @@ export const QUICK_START_USERNAME = 'calino'
 
 export interface CalinoConfig {
   unlockWithSignIn?: true
+  credentialMode?: 'plaintext'
   version: number
   accounts: PreconfiguredAccount[]
   webcalSubscriptions: PreconfiguredWebcal[]
@@ -84,10 +87,27 @@ const PreconfiguredWebcalSchema = z.object({
   proxyUrl: z.string().trim().min(1).optional(),
 })
 
+const PlaintextAccountSchema = z.object({
+  name: z.string().trim().min(1),
+  url: z.string().trim().min(1),
+  username: z.string(),
+  password: z.string(),
+  headers: z.record(z.string(), z.string()).optional(),
+  proxyUrl: ProxyUrlSchema.optional(),
+})
+
+const PlaintextWebcalSchema = z.object({
+  name: z.string().trim().min(1),
+  url: z.string().trim().min(1),
+  refreshIntervalMinutes: z.number().positive().optional(),
+  proxyUrl: z.string().trim().min(1).optional(),
+})
+
 const CalinoConfigEnvelopeSchema = z.object({
   attendeeSuggestions: z.unknown().optional(),
   version: z.literal(1),
   unlockWithSignIn: z.literal(true).optional(),
+  credentialMode: z.literal('plaintext').optional(),
   accounts: z.array(z.unknown()).default([]),
   webcalSubscriptions: z.array(z.unknown()).optional(),
 })
@@ -198,9 +218,19 @@ function parseConfig(raw: unknown): LoadedConfig | null {
     return null
   }
 
+  const plaintext = envelope.data.credentialMode === 'plaintext'
+
+  const accountSchema = plaintext
+    ? PlaintextAccountSchema
+    : PreconfiguredAccountSchema
+
+  const webcalSchema = plaintext
+    ? PlaintextWebcalSchema
+    : PreconfiguredWebcalSchema
+
   const accounts: PreconfiguredAccount[] = []
   for (const raw of envelope.data.accounts) {
-    const parsed = PreconfiguredAccountSchema.safeParse(raw)
+    const parsed = accountSchema.safeParse(raw)
     if (parsed.success) {
       accounts.push(parsed.data)
     } else {
@@ -210,7 +240,7 @@ function parseConfig(raw: unknown): LoadedConfig | null {
 
   const webcalSubscriptions: PreconfiguredWebcal[] = []
   for (const raw of envelope.data.webcalSubscriptions ?? []) {
-    const parsed = PreconfiguredWebcalSchema.safeParse(raw)
+    const parsed = webcalSchema.safeParse(raw)
     if (parsed.success) {
       webcalSubscriptions.push(parsed.data)
     } else {
@@ -225,6 +255,7 @@ function parseConfig(raw: unknown): LoadedConfig | null {
             version: 1,
             accounts,
             webcalSubscriptions,
+            ...(plaintext ? { credentialMode: 'plaintext' as const } : {}),
             ...(envelope.data.unlockWithSignIn ? { unlockWithSignIn: true } : {}),
           }
         : null,
