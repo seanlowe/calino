@@ -166,6 +166,10 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
       return false
     }
 
+    if (config.credentialMode === 'plaintext') {
+      return true
+    }
+
     try {
       // Try to decrypt all accounts
       const decrypted: DecryptedCredential[] = []
@@ -223,6 +227,12 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
    * Lock — clear decrypted credentials from memory.
    */
   lock: async () => {
+    const { config } = get()
+
+    if (config?.credentialMode === 'plaintext') {
+      return
+    }
+
     await setMasterPassword(null)
     set({
       masterPassword: null,
@@ -248,6 +258,44 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
   },
 }))
 
+function installPlaintextCredentials(config: CalinoConfig): void {
+  const decryptedCredentials = config.accounts.map((account) => {
+    const customHeaders: Record<string, string> = {}
+
+    for (const [name, value] of Object.entries(account.headers ?? {})) {
+      if (typeof value !== 'string') {
+        throw new Error('Invalid plaintext configuration header')
+      }
+
+      customHeaders[name] = value
+    }
+
+    return {
+      url: account.url as string,
+      username: account.username as string,
+      password: account.password as string,
+      customHeaders: validateCustomHeaders(customHeaders),
+      proxyUrl: account.proxyUrl,
+    }
+  })
+
+  const decryptedWebcalSubscriptions = config.webcalSubscriptions.map(
+    (webcal) => ({
+      name: webcal.name,
+      url: webcal.url as string,
+      refreshIntervalMinutes: webcal.refreshIntervalMinutes,
+      proxyUrl: webcal.proxyUrl,
+    })
+  )
+
+  useConfigStore.setState({
+    masterPassword: null,
+    decryptedCredentials,
+    decryptedWebcalSubscriptions,
+    isUnlocked: true,
+  })
+}
+
 async function installConfig(
   { config, linkSchemes, attendeeSuggestions, requiresSignIn, perUser, quickStart }: LoadedConfig,
   signInPassword?: string
@@ -267,8 +315,13 @@ async function installConfig(
 
   if (config) {
     try {
-      const password = config.unlockWithSignIn ? signInPassword : await getStoredMasterPassword()
-      if (password) await useConfigStore.getState().unlock(password)
+      if (config.credentialMode === 'plaintext') {
+        await setMasterPassword(null)
+        installPlaintextCredentials(config)
+      } else {
+        const password = config.unlockWithSignIn ? signInPassword : await getStoredMasterPassword()
+        if (password) await useConfigStore.getState().unlock(password)
+      }
     } finally {
       useConfigStore.setState({ checkingMasterPassword: false })
     }
