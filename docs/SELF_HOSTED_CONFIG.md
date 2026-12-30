@@ -61,6 +61,8 @@ To replace the config, generate a new Compose file and rerun `docker compose up 
 
 ### Separate JSON export
 
+##### Encrypted Configuration (Requires a Master Password)
+
 The easiest way to generate a config file is the browser-based setup wizard. No Node.js required.
 
 **1. Open `/setup` in any Calino instance:**
@@ -93,6 +95,49 @@ copy the file into the project root and run `docker compose up -d --build`.
 **6. Tell users the master password.**
 
 When they open Calino, they'll sign in if the server requires it. After they enter the master password, Calino connects the preconfigured accounts.
+
+##### Plaintext Configuration (No Master Password)
+
+Calino supports an optional plaintext credential mode for trusted, private self-hosted deployments.
+
+To use it, set `"credentialMode": "plaintext"` in `calino.config.json`.
+
+Example:
+
+```json
+{
+  "version": 1,
+  "credentialMode": "plaintext",
+  "accounts": [
+    {
+      "name": "Radicale",
+      "url": "https://radicale.example.com",
+      "username": "calendar",
+      "password": "your-radicale-password"
+    }
+  ],
+  "webcalSubscriptions": [
+    {
+      "name": "Holidays",
+      "url": "https://holidays.example.com",
+      "refreshIntervalMinutes": 1440
+    }
+  ]
+}
+```
+
+When this mode is enabled:
+- Calino automatically loads the configured credentials.
+- No master password is required.
+- No master-password prompt is displayed.
+- Preconfigured CalDAV accounts are provisioned automatically.
+- Webcal subscriptions are loaded automatically.
+- Custom authentication headers can be supplied as plaintext strings.
+- The existing encrypted configuration mode remains available.
+
+**Security warning:** Plaintext credentials are delivered to the browser and are accessible to users who can access the configuration. Protect the runtime configuration endpoint with appropriate access controls and use HTTPS. This mode is intended for trusted, private deployments.
+
+If `credentialMode` is omitted, Calino retains its existing encrypted configuration behavior.
 
 ### Quick Start (CLI)
 
