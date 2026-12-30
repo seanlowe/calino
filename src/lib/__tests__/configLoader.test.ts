@@ -23,6 +23,20 @@ const validConfig: CalinoConfig = {
   webcalSubscriptions: [],
 }
 
+const plaintextConfig: CalinoConfig = {
+  version: 1,
+  credentialMode: 'plaintext',
+  accounts: [
+    {
+      name: 'Radicale',
+      url: 'https://radicale.example.com',
+      username: 'calendar',
+      password: 'secret',
+    },
+  ],
+  webcalSubscriptions: [],
+}
+
 const validWebcal = {
   name: 'Holidays',
   url: { ciphertext: 'webcal-url-encrypted', iv: 'webcal-url-iv', salt: 'webcal-url-salt' },
@@ -105,6 +119,13 @@ describe('configLoader', () => {
       ],
     }
     const config = await loadConfig()
+    expect(config?.accounts).toHaveLength(1)
+  })
+
+  it('accepts plaintext credentials when credentialMode is plaintext', async () => {
+    originalGlobal.__CALINO_CONFIG__ = plaintextConfig
+    const config = await loadConfig()
+    expect(config?.credentialMode).toBe('plaintext')
     expect(config?.accounts).toHaveLength(1)
   })
 

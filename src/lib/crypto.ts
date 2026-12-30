@@ -25,6 +25,7 @@ import { gcm } from '@noble/ciphers/aes.js'
 import { pbkdf2Async } from '@noble/hashes/pbkdf2.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 import type { Pbkdf2Request, Pbkdf2Response } from './pbkdf2.worker'
+import type { ConfigCredential } from './configLoader'
 
 // ─── App-level encryption (existing) ─────────────────────────────────────────
 
@@ -374,9 +375,14 @@ export async function encryptWithMasterPassword(
  * Throws on wrong password or corrupted data.
  */
 export async function decryptWithMasterPassword(
-  encrypted: MasterEncryptedData,
+  encrypted: ConfigCredential,
   masterPassword: string
 ): Promise<string> {
+  if (!isMasterEncryptedData(encrypted)) {
+    // probably ran into an error if we're trying to decrypt a plaintext config
+    return '';
+  }
+
   const salt = fromBase64(encrypted.salt)
   const iv = fromBase64(encrypted.iv)
   const ciphertext = fromBase64(encrypted.ciphertext)

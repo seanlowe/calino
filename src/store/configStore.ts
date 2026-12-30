@@ -12,6 +12,7 @@ import {
   encryptPassword,
   decryptPassword,
   isEncryptedPassword,
+  type MasterEncryptedData,
 } from '../lib/crypto'
 
 // ─── Types ───────────────────────────────────────────────────────────────────
@@ -176,14 +177,14 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
 
       for (const account of config.accounts) {
         const [url, username, password] = await Promise.all([
-          decryptWithMasterPassword(account.url, masterPassword),
-          decryptWithMasterPassword(account.username, masterPassword),
-          decryptWithMasterPassword(account.password, masterPassword),
+          decryptWithMasterPassword(account.url as MasterEncryptedData, masterPassword),
+          decryptWithMasterPassword(account.username as MasterEncryptedData, masterPassword),
+          decryptWithMasterPassword(account.password as MasterEncryptedData, masterPassword),
         ])
 
         const customHeaders: Record<string, string> = {}
         for (const [name, value] of Object.entries(account.headers ?? {})) {
-          customHeaders[name] = await decryptWithMasterPassword(value, masterPassword)
+          customHeaders[name] = await decryptWithMasterPassword(value as MasterEncryptedData, masterPassword)
         }
         decrypted.push({
           url,
@@ -196,7 +197,7 @@ export const useConfigStore = create<ConfigState>((set, get) => ({
 
       const decryptedWebcal: DecryptedWebcalSubscription[] = []
       for (const webcal of config.webcalSubscriptions) {
-        const url = await decryptWithMasterPassword(webcal.url, masterPassword)
+        const url = await decryptWithMasterPassword(webcal.url as MasterEncryptedData, masterPassword)
         decryptedWebcal.push({
           name: webcal.name,
           url,
